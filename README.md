@@ -1,43 +1,37 @@
-# IoV Sim — Reproducing "Joint Optimization of Delay and Energy Consumption in Urban IoV"
+# IoV Sim
 
-This repository contains a minimal research prototype that implements the three core components from the paper:
+Implementation of joint optimization of delay and energy consumption in IoV networks.
 
-- DDPG-based DPS agent (see `ddpg_dps.py`)
-- A simple (1+1)-Evolution Strategy for task-splitting and bandwidth allocation (`tdb_a_es.py`)
-- A time-location preference recommender (TLPURR) (`tlpurr.py`)
-- Utility functions implementing channel/rate/delay/energy equations (`utils.py`) and scenario constants (`config.py`)
+## What's in here
 
-Quick start (Windows, using provided virtualenv):
+- `ddpg_dps.py` - DDPG agent for power-splitting control
+- `tdb_a_es.py` - (1+1)-ES for bandwidth allocation
+- `tlpurr.py` - recommender for task acceptance
+- `utils.py` - physics equations and calculations
+- `config.py` - constants
+- `env.py` - environment
+- `demo_integrated.py` - demo showing all 3 algorithms
 
-1. Create & activate a virtual environment (optional but recommended):
+## Setup
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\activate
 ```
-
-2. Install dependencies:
-
-```powershell
 pip install -r requirements.txt
 ```
 
-3. Run a short experiment (headless):
+## Run
 
-```powershell
-C:\Users\pramo\iov_sim\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, r'C:\Users\pramo'); import iov_sim.run_experiment as re; re.run_experiment(episodes=20, es_iters_per_episode=50, task_count=2, seed=7)"
+```
+python demo_integrated.py
 ```
 
-4. Run unit tests:
+Shows 20 episodes with 4 plots.
 
-```powershell
-pytest -q
-```
+## Files
 
-Notes & next steps
+- Core algorithms: `ddpg_dps.py`, `tdb_a_es.py`, `tlpurr.py`
+- Physics: `utils.py`, `config.py`
+- Environment: `env.py`
+- Training: `run_experiment.py`
+- Server: `server.py`
 
-- Constants and equations are centralized in `config.py` and `utils.py`. If you want exact reproduction of paper figures, set the numeric constants in `config.py` to match the paper's Table I exactly.
-- Visualization server (Flask-SocketIO) is provided in `server.py`. By default `run_experiment` runs headless and uses a no-op emitter to avoid runtime monkey-patch issues; start the server separately if you want the live dashboard in `iov-frontend`.
-- If you'd like, I can now:
-  - Parse the PDF and update any placeholders to exact paper constants, or
-  - Run the experiments to reproduce a specific figure from the paper.
+See `DEMO_TOMORROW.md` for more details on the demo.
