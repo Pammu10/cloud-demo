@@ -2,38 +2,37 @@
 # Implements power-splitting and energy harvesting following eqs (8), (18), (31)-(34)
 import numpy as np
 from utils import sinr_linear, rate_with_power_splitting, cost_total, channel_gain_thz
-from config import WB, WR, P_VEH_W, SIGMA2, SYSTEM_STATE_DEFAULT, FITNESS_PHI
-
+from config import WB, WR, P_VEH_W, SIGMA2, SYSTEM_STATE_DEFAULT, FITNESS_PHI, BATTERY_CAPACITY_J
 class MiniEnv:
     """
     Simplified DPS environment implementing cooperative communication & energy harvesting.
     
-    Each bus/vehicle chooses a power-splitting ratio ρ_i ∈ [0,1] to balance:
+    Each vehicle chooses a power-splitting ratio ρ_i ∈ [0,1] to balance:
     - Information rate (higher (1-ρ) → higher throughput)
     - Energy harvesting (higher ρ → more harvested energy)
     
     State: normalized battery levels [0, 1]
-    Action: power-splitting ratios [0, 1]^num_buses
+    Action: power-splitting ratios [0, 1]^num_vehicles
     Reward: -Cost per eq (35): -(φ*T_total + (1-φ)*E_total)
     
     References: eqs (8), (18), (31)-(34), (39), (42)
     """
-    def __init__(self, num_buses=3, phi=FITNESS_PHI):
+    def __init__(self, num_vehicles=30, phi=FITNESS_PHI):
         """
         Initialize MiniEnv.
         
         Args:
-            num_buses: number of cooperative buses/vehicles
+            num_vehicles: number of cooperative vehicles (N)
             phi: cost weighting factor (0 ≤ φ ≤ 1); φ→0 favors energy, φ→1 favors delay
         """
-        self.num_buses = num_buses
+        self.num_vehicles = num_vehicles
         self.phi = phi
         
         # Battery state (normalized)
-        self.batt = np.ones(num_buses) * 0.5
+        self.batt = np.ones(num_vehicles) * 0.5
         
         # Vehicle positions (static for this version; can be extended to mobility model)
-        self.positions = np.random.rand(num_buses, 2) * 100.0  # (x, y) in [0, 100]²
+        self.positions = np.random.rand(num_vehicles, 2) * 100.0  # (x, y) in [0, 100]²
         
         # Channel model parameters
         self.freq_thz = 0.1e12  # 0.1 THz
@@ -51,7 +50,7 @@ class MiniEnv:
         self.ve = 10.0  # end velocity (m/s)
 
     def state(self):
-        """Return normalized battery state vector [0,1]^num_buses."""
+        """Return normalized battery state vector [0,1]^num_vehicles."""
         return self.batt.copy()
 
     def step(self, action_power_splits):
@@ -59,7 +58,7 @@ class MiniEnv:
         Execute one environment step.
         
         Args:
-            action_power_splits: np.array of ρ_i ∈ [0,1], shape (num_buses,)
+            action_power_splits: np.array of ρ_i ∈ [0,1], shape (num_vehicles,)
                                   ρ_i = fraction of power allocated to energy harvesting
         
         Returns:
@@ -71,7 +70,7 @@ class MiniEnv:
         """
         action_power_splits = np.clip(action_power_splits, 0.0, 1.0)
         
-        # Build a synthetic task for cost computation (one task per bus)
+        # Build a synthetic task for cost computation (one task per vehicle)
         tasks = []
         total_rate = 0.0
         total_energy_tx = 0.0
@@ -109,9 +108,11 @@ class MiniEnv:
             e_eh = e_kr + e_ee
             total_energy_harvest += e_eh
             
-            # Battery update (simple accumulation)
+            # Battery update (realistic capacity model)
             # Gain energy from harvesting, lose energy from transmission
-            delta = 0.01 * rho * e_eh - 0.005 * (1.0 - rho) * e_tx
+            # Normalize by battery capacity in Joules
+            
+            delta = (rho * e_eh - (1.0 - rho) * e_tx) / BATTERY_CAPACITY_J
             self.batt[i] = np.clip(self.batt[i] + delta, 0.0, 1.0)
             
             # Build task dict for cost calculation (synthetic task)

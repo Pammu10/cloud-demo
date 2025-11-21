@@ -40,11 +40,15 @@ P_CLOUD_W = dbm_to_w(P_CLOUD_DBM)
 # ===================================================================
 # ----------- Mobility / energy parameters (Table I) -------
 MASS_VEH = 1500.0               # vehicle mass (kg) — typical sedan
-V_START = 15.0                  # initial velocity (m/s ≈ 54 km/h)
-V_END = 10.0                    # final velocity (m/s ≈ 36 km/h)
+V_START = 33.33                 # initial velocity (m/s ≈ 120 km/h)
+V_END = 25.0                    # final velocity (m/s ≈ 90 km/h)
 ZETA_RECOVERY = 0.4             # kinetic energy recovery coefficient (eq 31, Table I)
 KAPPA_ENV = 1e-3                # environmental energy harvesting factor (eq 32, Table I)
 TSLOT = 1.0                     # time-slot duration (1 s)
+
+# Battery and Energy Scaling
+BATTERY_CAPACITY_J = 3.6e6      # 1 kWh in Joules (realistic EV/Bus battery capacity)
+ENERGY_SCALE = 1e-5             # Scaling factor to normalize energy term in cost function
 
 # ===================================================================
 # ------ Computing / processing parameters (Table I) ------
@@ -68,9 +72,9 @@ KAS_ABSORPTION = 0.0            # absorption coefficient (dB/m); set 0 for simpl
 # ===================================================================
 # ------- DDPG parameters (Algorithm 1, Table I) -----
 # Learning rates optimized for IoV task offloading per paper
-ALPHA_A = 0.001                 # actor learning rate (η_a in paper)
-ALPHA_C = 0.002                 # critic learning rate (η_c in paper)
-GAMMA = 0.95                    # discount factor (γ in eq 46, paper standard)
+ALPHA_A = 0.002                 # actor learning rate (η_a in paper)
+ALPHA_C = 0.004                 # critic learning rate (η_c in paper)
+GAMMA = 0.99                    # discount factor (γ in eq 46, paper standard)
 BATCH_SIZE = 128                # mini-batch size for SGD
 REPLAY_CAPACITY = 2000          # experience replay buffer size
 TAU = 0.005                     # soft update coefficient (τ in eq 46)
@@ -89,9 +93,9 @@ M_MIN, M_MAX = 2, 30            # number of buses range
 K_MIN, K_MAX = 1, 10            # number of vehicles range
 
 # Distances in urban IoV scenario (Table I)
-D_IB = 20.0                     # bus–car distance (m)
-D_J1J = 10.0                    # car–car distance (m)
-D_KJ = 50.0                     # RSU–car distance (m)
+D_IB = 300.0                    # bus–car distance (m)
+D_J1J = 300.0                   # car–car distance (m)
+D_KJ = 500.0                    # RSU–car distance (m)
 R_CLOUD_DEFAULT = 1e6           # cloud download rate (bps)
 
 # ===================================================================
@@ -115,4 +119,6 @@ SYSTEM_STATE_DEFAULT = {
     "zeta": ZETA_RECOVERY,
     "tslot": TSLOT,
     "sum_T_for_eh": 1,
+    "battery_capacity": BATTERY_CAPACITY_J,
+    "energy_scale": ENERGY_SCALE
 }

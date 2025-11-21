@@ -7,15 +7,7 @@ import numpy as np
 from math import log2, log10
 
 # Use centralized constants from config.py to avoid duplication and drift.
-from config import (
-    C_LIGHT,
-    SIGMA2,
-    P_VEH_W,
-    P_RSU_W,
-    PSI_CAR,
-    FREQ_THZ,
-    ALPHA_PL as CONFIG_ALPHA_PL,
-)
+from config import (C_LIGHT, SIGMA2, P_VEH_W, P_RSU_W, PSI_CAR, FREQ_THZ, ALPHA_PL as CONFIG_ALPHA_PL,)
 
 # local tunables
 SIGMA2_SP = 1e-9      # signal processing noise power (placeholder; used in eq (17))
@@ -264,6 +256,8 @@ def cost_total(phi, task_list, system_state):
         e_total = energy_total(ecm, ers, em, sum_eh)
         sum_energy += e_total
 
-    cost = phi * sum_delay + (1.0 - phi) * sum_energy
+    # Apply scaling to energy term to normalize it relative to delay
+    energy_scale = system_state.get("energy_scale", 1e-5)
+    cost = phi * sum_delay + (1.0 - phi) * sum_energy * energy_scale
     return sum_delay, sum_energy, cost
 

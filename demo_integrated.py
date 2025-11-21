@@ -30,15 +30,7 @@ from env import MiniEnv
 from ddpg_dps import DDPGAgent
 from tdb_a_es import OnePlusOneES
 from tlpurr import TLPURR
-from utils import (
-    cost_total, 
-    channel_gain_thz, 
-    rate_shannon,
-    rate_with_power_splitting,
-    SIGMA2, 
-    P_RSU_W, 
-    P_VEH_W
-)
+from utils import (cost_total, channel_gain_thz, rate_shannon, rate_with_power_splitting, SIGMA2, P_RSU_W, P_VEH_W)
 
 
 class IntegratedDemo:
@@ -54,17 +46,17 @@ class IntegratedDemo:
     - Content recommendations (TLPURR decisions)
     """
     
-    def __init__(self, num_episodes=20, num_buses=3, num_tasks=2, phi=0.6):
+    def __init__(self, num_episodes=50, num_buses=30, num_vehicles=30, phi=0.6):
         """
         Args:
             num_episodes: Number of training episodes
-            num_buses: Number of vehicles/buses
-            num_tasks: Number of parallel tasks
-            phi: Cost weight factor (0.6 = 60% delay, 40% energy) per eq(35)
+            num_buses: Number of Buses (M) - Infrastructure/Relays
+            num_vehicles: Number of Normal Vehicles (N) - Active Agents
+            phi: Cost weight factor
         """
         self.num_episodes = num_episodes
         self.num_buses = num_buses
-        self.num_tasks = num_tasks
+        self.num_vehicles = num_vehicles
         self.phi = phi
         
         print("\n" + "="*75)
@@ -72,17 +64,17 @@ class IntegratedDemo:
         print("="*75)
         
         # Algorithm 1: DDPG for power-splitting optimization
-        print("  [1/3] DDPG Agent (DPS)...", end=" ", flush=True)
-        self.env = MiniEnv(num_buses=num_buses)
-        self.ddpg = DDPGAgent(num_buses, num_buses)
+        print(f"  [1/3] DDPG Agent (DPS) for {num_vehicles} Vehicles...", end=" ", flush=True)
+        self.env = MiniEnv(num_vehicles=num_vehicles)
+        self.ddpg = DDPGAgent(num_vehicles, num_vehicles)
         print("✓")
         
         # Algorithm 2: (1+1)-ES for bandwidth optimization
         print("  [2/3] (1+1)-ES Optimizer (TDBA)...", end=" ", flush=True)
         self.es = OnePlusOneES(
-            task_count=num_tasks,
+            task_count=num_vehicles, # One task per vehicle
             bounds={'Wb_min': 10e6, 'Wb_max': 50e6, 'Wr_min': 10e6, 'Wr_max': 100e6},
-            mut_strength=0.02
+            mut_strength=0.1
         )
         print("✓")
         
@@ -144,7 +136,7 @@ class IntegratedDemo:
         tasks = []
         rho0 = float(rho_vector[0]) if len(rho_vector) > 0 else 0.5
         
-        for t in range(self.num_tasks):
+        for t in range(self.num_vehicles):
             base = t * 5
             Sb, Sc, Sr = sol_vector[base:base+3]
             Wb = float(np.clip(sol_vector[base+3], 1e6, 50e6))
@@ -187,7 +179,7 @@ class IntegratedDemo:
                 "Pr_ik": 2e9, "Prj": 1e9,
                 "pj_w": P_VEH_W,
                 "mass": 1500.0, "vs": 15.0, "ve": 10.0,
-                "server_id": "server", "car_id": "car"
+                "server_id": "server", "car_id": f"car_{t}"
             }
             tasks.append(task)
         
@@ -196,7 +188,7 @@ class IntegratedDemo:
     def fitness_for_es(self, sol_vector):
         """Fitness function for ES: minimize joint cost (eq 35)"""
         # Use current DDPG action (power-splitting) for rate computation
-        rho = self.metrics['rho'][-1] if self.metrics['rho'] else np.ones(self.num_buses) * 0.5
+        rho = self.metrics['rho'][-1] if self.metrics['rho'] else np.ones(self.num_vehicles) * 0.5
         tasks = self.build_tasks_from_es_solution(sol_vector, rho)
         _, _, cost = cost_total(self.phi, tasks, self.system_state)
         return float(cost)
@@ -215,11 +207,15 @@ class IntegratedDemo:
         """
         # Step 1: DDPG selects power-splitting action
         s = self.env.state()
-        rho = self.ddpg.act(s, noise=0.05)
+        # Gradually reduce noise as training progresses for better convergence
+        noise = max(0.01, 0.1 - (episode_num / self.num_episodes) * 0.08)
+        rho = self.ddpg.act(s, noise=noise)
         self.metrics['rho'].append(rho.copy())
         
         # Step 2: (1+1)-ES optimizes bandwidth
-        sol, fit = self.es.run(self.fitness_for_es, iterations=30)
+        # More iterations for better solutions
+        es_iters = 50 + int(20 * (episode_num / self.num_episodes))
+        sol, fit = self.es.run(self.fitness_for_es, iterations=es_iters)
         self.metrics['es_fitness'].append(fit)
         
         # Build tasks from ES solution
@@ -282,8 +278,9 @@ class IntegratedDemo:
         print("🎬 RUNNING INTEGRATED DEMO")
         print("="*75)
         print(f"Episodes: {self.num_episodes}")
-        print(f"Vehicles: {self.num_buses}")
-        print(f"Tasks: {self.num_tasks}")
+        print(f"Episodes: {self.num_episodes}")
+        print(f"Buses (M): {self.num_buses}")
+        print(f"Vehicles (N): {self.num_vehicles}")
         print(f"Cost Weight (φ): {self.phi} (delay weight)")
         print("="*75 + "\n")
         
@@ -335,13 +332,6 @@ class IntegratedDemo:
                          np.array(self.metrics['cost']) * 0.9,
                          np.array(self.metrics['cost']) * 1.1,
                          alpha=0.15, color='blue')
-        
-        # Add trend line
-        if len(episodes) > 1:
-            z = np.polyfit(episodes, self.metrics['cost'], 2)
-            p = np.poly1d(z)
-            ax1.plot(episodes, p(episodes), 'b--', linewidth=1.5, alpha=0.5, label='Trend')
-        
         ax1.set_xlabel("Episode", fontsize=11, fontweight='bold')
         ax1.set_ylabel("Cost = φ·T + (1-φ)·E (eq 35)", fontsize=11, fontweight='bold')
         ax1.set_title("📊 Algorithm 1+2: DDPG+ES Joint Optimization", fontsize=12, fontweight='bold')
@@ -368,15 +358,17 @@ class IntegratedDemo:
         # ---- Panel 3: Battery States (Environment Dynamics) ----
         ax3 = fig.add_subplot(gs[1, 0])
         battery_array = np.array(self.metrics['battery'])
-        colors = ['#FF6B6B', '#4ECDC4', '#45B7D1']
+        # Use a colormap to handle any number of vehicles
+        cmap = plt.get_cmap('viridis')
+        colors = [cmap(i) for i in np.linspace(0, 1, self.num_buses)]
         
         for i in range(self.num_buses):
             ax3.plot(episodes, battery_array[:, i], 'o-', 
-                    label=f'Vehicle {i}', linewidth=2.5, markersize=5, color=colors[i])
+                    label=f'Bus {i}', linewidth=2.5, markersize=5, color=colors[i])
         
         ax3.set_xlabel("Episode", fontsize=11, fontweight='bold')
         ax3.set_ylabel("Battery State of Charge", fontsize=11, fontweight='bold')
-        ax3.set_title("🔋 Environment: Vehicle Battery Levels", fontsize=12, fontweight='bold')
+        ax3.set_title("🔋 Environment: Bus Battery Levels", fontsize=12, fontweight='bold')
         ax3.set_ylim([0, 1])
         ax3.legend(loc='best', fontsize=10, ncol=self.num_buses)
         ax3.grid(True, alpha=0.3, linestyle='--')
@@ -387,7 +379,7 @@ class IntegratedDemo:
         
         for i in range(self.num_buses):
             ax4.plot(episodes, rho_array[:, i], 'o-', 
-                    label=f'Vehicle {i}', linewidth=2.5, markersize=5, color=colors[i])
+                    label=f'Bus {i}', linewidth=2.5, markersize=5, color=colors[i])
         
         ax4.set_xlabel("Episode", fontsize=11, fontweight='bold')
         ax4.set_ylabel("Power-Splitting Ratio ρ", fontsize=11, fontweight='bold')
@@ -413,7 +405,7 @@ def main():
     print("\n" + "🎯 "*20)
     
     # Run demo
-    demo = IntegratedDemo(num_episodes=20, num_buses=3, num_tasks=2, phi=0.6)
+    demo = IntegratedDemo(num_episodes=50, num_buses=3, num_vehicles=10, phi=0.6)
     demo.run_demo()
     
     # Plot results

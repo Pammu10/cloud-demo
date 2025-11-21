@@ -30,7 +30,7 @@ def example_fitness_from_solution(sol_vector, task_count, system_state, phi=0.5)
         # - R_ib: bus -> car using Wb
         # - R_j1j: other car -> car using THz (use frequency in system_state)
         # - R_kj: RSU -> car using Wr
-        freq = system_state.get("thz_freq", 0.1e12) # 0.1 THz default from paper experiments. :contentReference[oaicite:12]{index=12}
+        freq = system_state.get("thz_freq", 0.1e12) # 0.1 THz default from paper experiments.
         kas = system_state.get("kas", 0.0)
         d_ib = system_state.get("d_ib", 20.0)   # example distance (m)
         d_j1j = system_state.get("d_j1j", 10.0)
@@ -97,8 +97,24 @@ class OnePlusOneES:
 
     def mutate(self, parent):
         kid = parent.copy()
-        noise = np.random.normal(scale=self.mut, size=kid.shape)
-        kid += noise
+        
+        # Apply mutation with scale appropriate for each variable type
+        for t in range(self.task_count):
+            off = t * 5
+            
+            # 1. Mutate probability variables (Sb, Sc, Sr) - indices 0,1,2
+            # These are in [0, 1], so self.mut (e.g. 0.05) is appropriate
+            kid[off:off+3] += np.random.normal(scale=self.mut, size=3)
+            
+            # 2. Mutate bandwidth variables (Wb, Wr) - indices 3,4
+            # These are in [10e6, 100e6], so we need to scale the noise
+            wb_range = self.bounds['Wb_max'] - self.bounds['Wb_min']
+            wr_range = self.bounds['Wr_max'] - self.bounds['Wr_min']
+            
+            # Scale mutation to be ~5% of the range per step (if mut=0.05)
+            kid[off+3] += np.random.normal(scale=self.mut * wb_range)
+            kid[off+4] += np.random.normal(scale=self.mut * wr_range)
+
         # re-normalize Sb/Sc/Sr per task and clip bandwidths
         for t in range(self.task_count):
             off = t*5
@@ -116,10 +132,8 @@ class OnePlusOneES:
         for i in range(iterations):
             kid = self.mutate(parent)
             kid_fit = fitness_func(kid)
-            if kid_fit < parent_fit:  # lower cost better (paper defines weighted cost). :contentReference[oaicite:13]{index=13}
+            if kid_fit < parent_fit:  # lower cost better (paper defines weighted cost)
                 parent, parent_fit = kid, kid_fit
             # adapt mutation strength if you like (omitted for brevity)
         self.parent = parent
         return parent, parent_fit
-
-    
